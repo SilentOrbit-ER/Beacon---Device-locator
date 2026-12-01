@@ -12,7 +12,7 @@ let tempDirectory;
 
 before(async () => {
   tempDirectory = mkdtempSync(join(tmpdir(), "beacon-test-"));
-  server = createAppServer(join(tempDirectory, "test.sqlite"));
+  server = await createAppServer(join(tempDirectory, "test.sqlite"));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
 });
@@ -22,6 +22,25 @@ after(async () => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
   rmSync(tempDirectory, { recursive: true, force: true });
+});
+
+test("production startup requires a hosted database URL", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  process.env.NODE_ENV = "production";
+  delete process.env.DATABASE_URL;
+
+  try {
+    await assert.rejects(
+      createAppServer(join(tempDirectory, "production.sqlite")),
+      /DATABASE_URL must be configured when NODE_ENV=production/,
+    );
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+  }
 });
 
 async function request(path, { method = "GET", cookie, body } = {}) {
